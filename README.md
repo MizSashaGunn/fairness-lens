@@ -7,7 +7,7 @@ A guided check for whether a QA rule could judge some agents or customers unfair
 ## How it works
 
 1. Paste a rule (optional). Words linked to common fairness risks get flagged, such as "articulate", "upbeat tone", "customer was satisfied" or "speech analytics".
-2. Answer nine questions about accent and language, speech or disability, customer behaviour, harder call types, cultural style, newer agents, automated scoring, the right to dispute a score, and even sampling.
+2. Answer nine questions about accent and language, speech or disability, customer behaviour, harder call types, cultural style, newer agents, automated scoring, the right to dispute a score, and fair sampling.
 3. Get a short list of risks, each with something practical to do about it, plus the things you weren't sure about to check.
 
 ## Why
