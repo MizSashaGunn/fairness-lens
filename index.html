@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fairness Lens</title>
+<meta name="description" content="A guided check for whether a QA rule could judge some agents or customers unfairly, for reasons that have nothing to do with performance.">
+<style>
+/* Same look as the quality tools: gray for context, blue for risks, teal for the tool itself. */
+:root{
+  --bg:#ffffff; --ink:#1f2933; --ink2:#52606d; --ink3:#5a6673; --line:#e4e7eb; --soft:#f5f7fa;
+  --ctx:#a7b1bc; --teal:#0b6e72; --teal-bg:#e2f3f2; --blue:#1756a9; --blue-bg:#e6eefa;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#10181d; --ink:#e6edf1; --ink2:#aab7c2; --ink3:#8e9ba6; --line:#26343d; --soft:#16222a;
+  --ctx:#5f6d79; --teal:#4fc4bd; --teal-bg:#123232; --blue:#7cb1ff; --blue-bg:#172a45; color-scheme:dark;}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font)}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}
+h2{font-size:19px;margin:0 0 8px}
+.sub{color:var(--ink2);font-size:15px}
+.step{font-size:13px;font-weight:700;color:var(--teal);letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+section{margin-top:34px}
+label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+textarea{width:100%;min-height:70px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;resize:vertical}
+.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:7px 14px;cursor:pointer}
+.btn:hover{border-color:var(--teal);color:var(--teal)}
+.linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--teal);text-decoration:underline;cursor:pointer;padding:4px 2px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.q{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.q .qt{flex:1;min-width:260px}
+.q .qt b{display:block}
+.q .qt span{font-size:14px;color:var(--ink2)}
+.q .flag{display:inline-block;margin-top:4px;font-size:13px;font-weight:600;color:var(--blue)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;border:0;background:var(--bg);color:var(--ink2);padding:6px 12px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--teal);color:var(--bg);font-weight:700}
+.takeaway{font-size:21px;line-height:1.3;font-weight:700;margin:4px 0 6px;color:var(--blue)}
+.takeaway.plain{color:var(--ink)}
+ol.risks{padding-left:22px;margin:8px 0}
+ol.risks li{margin:10px 0}
+ol.risks li b{color:var(--blue)}
+ol.risks .fix{display:block;font-size:14px;color:var(--ink2);margin-top:2px}
+.checkq{color:var(--ink2);font-size:15px}
+.note{color:var(--ink2);font-size:15px;margin-top:12px;padding-left:12px;border-left:3px solid var(--teal)}
+mark{background:var(--blue-bg);color:var(--blue);border-radius:3px;padding:0 2px}
+details summary{cursor:pointer;font-weight:700;color:var(--teal)}
+.foot{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink3);font-size:13px;text-align:center;line-height:1.6}
+.foot a,.note a,.sub a{color:var(--teal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Fairness Lens</h1>
+  <div class="sub">A guided check for whether a QA rule could judge some agents or customers unfairly, for reasons that have nothing to do with how well the job was done. It takes about two minutes per rule.</div>
+
+  <section>
+    <div class="step">Step 1 · The rule</div>
+    <label for="rule">Paste one QA rule (optional, but it helps). Words linked to common fairness risks get flagged automatically.</label>
+    <textarea id="rule" maxlength="500" placeholder="Agent spoke clearly and professionally, with an upbeat tone."></textarea>
+    <div class="row" style="margin-top:8px"><span class="sub" style="font-size:14px">Try an example:</span><span class="row" id="samples"></span></div>
+    <p class="sub" id="ruleMarked" style="margin-top:10px"></p>
+  </section>
+
+  <section>
+    <div class="step">Step 2 · Nine questions</div>
+    <h2>Think about who this rule could be unfair to</h2>
+    <div class="sub">Answer honestly. "Not sure" is a fine answer, and it becomes something to check.</div>
+    <div id="qs" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <div class="step">Your result</div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <p class="takeaway" id="takeaway" style="flex:1;min-width:260px"></p>
+      <button class="linkbtn" id="txt">Download the result</button>
+    </div>
+    <div id="result"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="reset">Start again</button></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Why fairness belongs in QA</summary>
+      <div class="sub">
+        <p>A QA score affects coaching, bonuses and sometimes jobs. A rule that quietly penalises an accent, a speech difference or a harder call type gives wrong data, and it's unfair to real people. Automated and AI scoring can make this worse, because speech-to-text tools don't work equally well for every voice.</p>
+        <p>This is applied ethics: asking not just "is this rule clear?" (try the <a href="../rule-clarity-checker/">Rule Clarity Checker</a>) but "is it fair?"</p>
+        <p>This page is a thinking aid, not legal advice. Laws about fairness at work differ between countries. For a real policy, involve HR and people from the teams the rule affects.</p>
+      </div>
+    </details>
+  </section>
+
+  <footer class="foot">
+    <p>Everything happens in your browser. Nothing is saved or sent anywhere: no cookies, no analytics, no tracking. The site is hosted on GitHub Pages, and GitHub may log visitors' IP addresses for security. See the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub Privacy Statement</a>.</p>
+    <p>A thinking aid, not legal advice. All examples are generic.</p>
+    <p>Made by Sasha Gunn · Built with Claude · MIT License</p>
+  </footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const W=list=>new RegExp('\\b('+list.join('|')+')\\b','gi');
+// Each question: what it asks, which answer means a risk, words that hint at it, and what to do about it
+const QS=[
+ {id:'accent',q:'Could someone\'s accent, dialect or first language affect whether they pass?',risk:'yes',words:W(['accents?','pronunciation','pronounce[sd]?','english','grammar','grammatical(?:ly)?','articulate','diction','fluen(?:t|cy)','native','spoke clearly','speaks? clearly','clear speech','well[- ]spoken']),
+  name:'Accent or language',fix:'Judge whether the customer understood and got what they needed, not how the agent sounds. Remove words like "articulate" or "clear speech".'},
+ {id:'speech',q:'Could a speech difference, disability or health condition affect it?',risk:'yes',words:W(['tone','pace','voice','energy','energetic','enthusias(?:m|tic)','smil(?:e|ing)','upbeat','bubbly','cheerful','lively','pauses?','stammer','stutter']),
+  name:'Speech, disability or health',fix:'Score what was said and done, not voice quality. Make sure there is a way to adjust for agents with a speech difference or disability.'},
+ {id:'customer',q:'Can the customer\'s mood or behaviour make the agent fail, even if the agent did everything right?',risk:'yes',words:W(['satisf(?:ied|action)','happy','pleased','csat','survey','customer agreed','delighted','no complaints?']),
+  name:'Customer behaviour outside the agent\'s control',fix:'Score the agent\'s actions. Track customer satisfaction separately, as an outcome, not as a pass/fail rule for the agent.'},
+ {id:'complex',q:'Are some call types or customers much harder to pass on, through no fault of the agent?',risk:'yes',words:W(['handle time','aht','minutes?','seconds?','first call','one call','within','under \\d+']),
+  name:'Harder calls',fix:'Set different targets by call type, or leave very complex calls out of time-based rules.'},
+ {id:'culture',q:'Does it reward one cultural or personal style, like small talk, first names or a certain kind of politeness?',risk:'yes',words:W(['first name','small talk','rapport','warm(?:th|ly)?','friendly','chatty','sir','madam','personality','charm(?:ing)?','bubbly']),
+  name:'One style over another',fix:'Describe the outcome you want (the customer felt heard) and accept more than one way to get there.'},
+ {id:'new',q:'Could newer agents be marked down for something they haven\'t been trained on yet?',risk:'yes',words:W(['should know','expected to know','experience[d]?','senior','advanced']),
+  name:'Newer agents',fix:'Check the rule against the training plan, and give a grace period or coaching-only scoring for new starters.'},
+ {id:'auto',q:'Will an automated or AI system score this rule?',risk:'yes',words:W(['automat(?:ed|ic|ically)','ai','speech analytics','transcripts?','keyword','detected','sentiment']),
+  name:'Automated scoring',fix:'Test the system on a balanced sample of voices and accents first, and have a person review its fails regularly.'},
+ {id:'appeal',q:'Can agents see the evidence for their score and dispute it?',risk:'no',words:null,
+  name:'No way to dispute',fix:'Let agents hear the call clip behind each fail, and set up a simple way to ask for a review.'},
+ {id:'sample',q:'Are all agents\' calls sampled the same way, at random?',risk:'no',words:null,
+  name:'Uneven sampling',fix:'Sample at random, with the same number of calls per agent, so some people aren\'t watched more than others.'}];
+const SAMPLES={
+ 'A risky rule':'Agent spoke clearly and professionally, with an upbeat tone, and the customer was satisfied.',
+ 'An automated rule':'Speech analytics detects whether the agent used the customer\'s first name at least twice.',
+ 'A fairer rule':'Pass if the agent explained the next steps and confirmed the customer understood them. N/A if the call ended before a solution.'};
+let ans={};
+$('samples').innerHTML=Object.keys(SAMPLES).map(k=>`<button class="btn" data-s="${esc(k)}">${esc(k)}</button>`).join('');
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{$('rule').value=SAMPLES[b.dataset.s];ans={};render();});
+$('rule').oninput=()=>render();
+
+function hits(q,rule){if(!q.words||!rule)return [];q.words.lastIndex=0;const out=[];let m;while((m=q.words.exec(rule)))out.push({i:m.index,t:m[0]});return out;}
+function marked(rule){
+  const all=QS.flatMap(q=>hits(q,rule)).sort((a,b)=>a.i-b.i).filter((m,i,arr)=>i===0||m.i>=arr[i-1].i+arr[i-1].t.length);
+  let out='',p=0;all.forEach(m=>{out+=esc(rule.slice(p,m.i))+'<mark>'+esc(rule.slice(m.i,m.i+m.t.length))+'</mark>';p=m.i+m.t.length;});return out+esc(rule.slice(p));
+}
+function render(focus){
+  const rule=$('rule').value.trim();
+  $('ruleMarked').innerHTML=rule&&QS.some(q=>hits(q,rule).length)?'Flagged words: '+marked(rule):'';
+  $('qs').innerHTML=QS.map(q=>{const h=hits(q,rule);return `<div class="q" role="group" aria-label="${esc(q.q)}"><div class="qt"><b>${esc(q.q)}</b>${h.length?`<span class="flag">The rule mentions ${[...new Set(h.map(x=>'"'+x.t.toLowerCase()+'"'))].join(', ')}</span>`:''}</div>
+    <span class="seg">${[['yes','Yes'],['unsure','Not sure'],['no','No']].map(([v,l])=>`<button data-q="${q.id}" data-v="${v}" aria-pressed="${ans[q.id]===v}">${l}</button>`).join('')}</span></div>`;}).join('');
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const k=b.dataset.q,v=b.dataset.v;ans[k]=ans[k]===v?undefined:v;if(!ans[k])delete ans[k];render(`[data-q="${k}"][data-v="${v}"]`);});
+  if(focus){const f=document.querySelector(focus);if(f)f.focus();}
+  result();
+}
+function result(){
+  const risks=QS.filter(q=>ans[q.id]===q.risk),unsure=QS.filter(q=>ans[q.id]==='unsure'),left=QS.filter(q=>!ans[q.id]).length;
+  const T=$('takeaway');
+  if(!Object.keys(ans).length){T.className='takeaway plain';T.textContent='Answer the questions to see where this rule could be unfair';$('result').innerHTML='';return;}
+  if(risks.length){T.className='takeaway';T.textContent=`${risks.length} fairness risk${risks.length>1?'s':''} to fix before using this rule${unsure.length?`, and ${unsure.length} to check`:''}`;}
+  else if(unsure.length){T.className='takeaway';T.textContent=`No clear risks yet, but ${unsure.length} thing${unsure.length>1?'s':''} to check`;}
+  else{T.className='takeaway plain';T.textContent=left?`No risks so far. ${left} question${left>1?'s':''} left to answer.`:'No fairness risks found. Keep reviewing it as calls and tools change.';}
+  $('result').innerHTML=(risks.length?`<ol class="risks">${risks.map(q=>`<li><b>${esc(q.name)}.</b> ${esc(q.q)} You answered ${q.risk==='yes'?'yes':'no'}.<span class="fix">What to do: ${esc(q.fix)}</span></li>`).join('')}</ol>`:'')+
+   (unsure.length?`<p class="checkq"><b>To check:</b> ${unsure.map(q=>esc(q.name)).join(', ')}. Ask someone from the affected team, or look at the scores split by group.</p>`:'')+
+   (left&&(risks.length||unsure.length)?`<p class="checkq">${left} question${left>1?'s':''} not answered yet.</p>`:'');
+}
+$('reset').onclick=()=>{ans={};$('rule').value='';render();$('rule').focus();};
+$('txt').onclick=()=>{
+  const L=['Fairness Lens result','',`Rule: ${$('rule').value.trim()||'(none entered)'}`,'',$('takeaway').textContent,''];
+  QS.forEach(q=>{const a=ans[q.id];L.push(`${q.q}  ${a==='yes'?'Yes':a==='no'?'No':a==='unsure'?'Not sure':'(not answered)'}${a===q.risk?'  <- risk':''}`);if(a===q.risk)L.push(`  What to do: ${q.fix}`);});
+  L.push('','A thinking aid, not legal advice. mizsashagunn.github.io/fairness-lens');
+  const url=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='fairness-lens-result.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+render();
+</script>
+</body>
+</html>
